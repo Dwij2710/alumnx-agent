@@ -64,7 +64,7 @@ Each shortlisted job's public page is read for its real requirements, and closed
 
 ## Test results
 
-- **32 questions with known answers** are asked on the live app: facts, follow-ups, trick questions, and things the Knowledge Base does not cover. The results are in `docs/test-results.md`.
+- **32 of 32 questions answered correctly** on the live app: facts, follow-ups, trick questions, and things the Knowledge Base does not cover. Typical reply time was 5.4 seconds on a free Gemini key. See [the questions, the replies and what the first run got wrong](docs/test-results.md).
 - **95 automated tests** cover the fact check, job ranking, file reading, privacy, access and limits.
 - The app was also tested in a real browser at phone and laptop size, including a lost connection and files it can't read. The agent was tested with the Jobs portal switched off.
 

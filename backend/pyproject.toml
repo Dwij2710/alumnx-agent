@@ -1,0 +1,31 @@
+[project]
+name = "alumnx-agent-api"
+version = "0.1.0"
+description = "FastAPI back end for the Alumnx AI Labs Assistant"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "asyncpg",
+    "fastapi",
+    "google-genai",
+    "httpx",
+    "itsdangerous",
+    "mcp",
+    "pypdf",
+    "python-docx",
+    "python-dotenv",
+    "python-multipart",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "ruff", "uvicorn"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110

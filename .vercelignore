@@ -1,0 +1,13 @@
+.env
+.env.*
+.tools
+.git
+.venv
+node_modules
+dist
+architecture
+submit-architecture
+backend/tests
+__pycache__
+.pytest_cache
+.ruff_cache

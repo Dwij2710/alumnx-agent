@@ -110,7 +110,7 @@ export function Bars({ rows }: { rows: { name: string; count: number }[] }) {
 export const FEELING: Record<Rating, { color: string; ink: string }> = {
   happy: { color: '#0aac23', ink: '#191919' },
   neutral: { color: '#8b909c', ink: '#191919' },
-  not_happy: { color: '#dc3c3d', ink: '#ffffff' },
+  not_happy: { color: '#d43334', ink: '#ffffff' },
 }
 
 export function SplitBar({ name, note, counts }: { name: string; note: string; counts: Record<Rating, number> }) {

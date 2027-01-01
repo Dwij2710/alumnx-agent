@@ -1,9 +1,10 @@
 import pytest
 from google.genai import errors
 
-from app.agent import split_sources
+from app import agent, gemini
+from app.agent import Reply, Turn, split_sources
 from app.facts import invented_claims, remove_unsupported, unsupported
-from app.gemini import MAIN_MODEL, Call, ModelBusy, _request
+from app.gemini import MAIN_MODEL, SMALL_MODEL, SPARE_MODEL, Call, Meter, ModelBusy, _request
 from app.knowledge import load_passages
 from app.labels import Label, settle
 
@@ -134,3 +135,43 @@ def test_claims_the_sources_do_not_make_are_caught(reply, sources, caught):
 def test_an_invented_name_is_removed_even_in_bold():
     text = "The fee is ₹20,060. It is run by *Global Talent Partners Group*."
     assert remove_unsupported(text, invented_claims(text, KB, True)) == "The fee is ₹20,060."
+
+
+async def test_the_chat_moves_through_all_three_models(monkeypatch):
+    used = []
+
+    async def run(_meter, model, _turn, **_):
+        used.append(model)
+        if len(used) < 3:
+            raise ModelBusy("over its daily limit")
+        return Reply("ok")
+
+    monkeypatch.setattr(agent, "_run", run)
+    assert (await agent.answer(Meter(), Turn("Hi"))).text == "ok" and used == [SMALL_MODEL, SPARE_MODEL, MAIN_MODEL]
+    monkeypatch.setenv("CHAT_MODEL", MAIN_MODEL)
+    assert gemini.chat_models()[0] == MAIN_MODEL
+
+
+async def test_short_jobs_have_a_spare_model_too(monkeypatch):
+    used = []
+
+    async def generate(_meter, _stage, model, *_, **__):
+        used.append(model)
+        if model == SMALL_MODEL:
+            raise ModelBusy("over its daily limit")
+        return "ok"
+
+    monkeypatch.setattr(gemini, "generate", generate)
+    assert await gemini.generate_small(Meter(), "resume", [], None) == "ok" and used == [SMALL_MODEL, SPARE_MODEL]
+
+
+async def test_with_a_spare_model_ready_there_is_no_waiting(monkeypatch):
+    attempts = []
+
+    async def send():
+        attempts.append(1)
+        raise limit(9)
+
+    with pytest.raises(ModelBusy):
+        await _request("m", send, 5, patient=False)
+    assert len(attempts) == 1

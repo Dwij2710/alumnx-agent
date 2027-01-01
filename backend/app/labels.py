@@ -6,7 +6,7 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 from .db import get_pool
-from .gemini import SMALL_MODEL, Meter, ModelBusy, generate
+from .gemini import Meter, ModelBusy, generate_small
 
 log = logging.getLogger("alumnx")
 
@@ -73,7 +73,7 @@ async def _label_turn(question_id: int) -> None:
         system_instruction=PROMPT, response_mime_type="application/json", response_schema=Label, max_output_tokens=200,
         thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
     )
-    response = await generate(meter, "label", SMALL_MODEL, [f"<chat>\n{chat}\n</chat>"], config)
+    response = await generate_small(meter, "label", [f"<chat>\n{chat}\n</chat>"], config)
     label = settle(Label.model_validate_json(response.text or ""), rows[-1]["content"], rows[-1]["sources"] > 0)
     ratings = [(rows[-1]["id"], label.feeling)]
     if len(rows) >= 3 and label.feeling_about_previous_reply:

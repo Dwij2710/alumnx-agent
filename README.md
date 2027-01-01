@@ -51,7 +51,7 @@ Built by Dwij Prajapati for the AI FDE Talent Hunt, January 2027.
 | One Postgres database | Chats, search, costs and limits in one place. The Knowledge Base is one document, so a separate vector database adds nothing. |
 | A signed cookie instead of sign-up | Anyone can try it at once. The limit: chats stay with that browser. |
 
-**What changed from my architecture plan.** I planned to run the chat on Gemini Helium. On a free key it took about 30 seconds a call, and Flash-Lite took under one. So Flash-Lite runs the chat and Helium is the backup. Setting `CHAT_MODEL=gemini-helium` swaps them.
+**What changed from my architecture plan.** I planned to run the chat on Gemini Helium. On a free key it took about 30 seconds a call, and Flash-Lite took under one. So Gemini 3.5 Flash-Lite runs the chat. If it is over its limit or down, Gemini 3.1 Flash-Lite takes over, and Helium is the last resort. I added the middle step after my own testing used up a day's free calls and the app stopped answering. Setting `CHAT_MODEL=gemini-helium` puts Helium first.
 
 ### Why not just show the portal's job results?
 
@@ -65,7 +65,7 @@ Each shortlisted job's public page is read for its real requirements, and closed
 ## Test results
 
 - **32 of 32 questions answered correctly** on the live app: facts, follow-ups, trick questions, and things the Knowledge Base does not cover. Typical reply time was 5.4 seconds on a free Gemini key. See [the questions, the replies and what the first run got wrong](docs/test-results.md).
-- **95 automated tests** cover the fact check, job ranking, file reading, privacy, access and limits.
+- **98 automated tests** cover the fact check, job ranking, file reading, privacy, access and limits.
 - The app was also tested in a real browser at phone and laptop size, including a lost connection and files it can't read. The agent was tested with the Jobs portal switched off.
 
 ## Security and privacy
@@ -141,4 +141,4 @@ frontend/src/dashboard/    the dashboard
 
 ## Technology
 
-Python 3.12, FastAPI, the official MCP Python SDK, Gemini (Flash-Lite, Helium and Embedding 2), Postgres with pgvector on Neon, React, TypeScript, and Vercel.
+Python 3.12, FastAPI, the official MCP Python SDK, Gemini (3.5 and 3.1 Flash-Lite, Helium and Embedding 2), Postgres with pgvector on Neon, React, TypeScript, and Vercel.

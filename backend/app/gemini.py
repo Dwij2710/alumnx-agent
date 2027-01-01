@@ -13,19 +13,21 @@ from .config import get_settings
 
 MAIN_MODEL = "gemini-helium"
 SMALL_MODEL = "gemini-3.5-flash-lite"
+SPARE_MODEL = "gemini-3.1-flash-lite"  # almost as good, used when the small model is over its limit
 EMBED_MODEL = "gemini-embedding-2"
 EMBED_SIZE = 768
 
 # US dollars per 1 million tokens: input, cached input, output (thinking is billed as output).
 # Source: ai.google.dev/gemini-api/docs/pricing, 1 January 2027.
-PRICES = {MAIN_MODEL: (1.50, 0.075, 7.50), SMALL_MODEL: (0.30, 0.03, 2.50), EMBED_MODEL: (0.20, 0.20, 0.0)}
+PRICES = {MAIN_MODEL: (1.50, 0.075, 7.50), SMALL_MODEL: (0.30, 0.03, 2.50), SPARE_MODEL: (0.25, 0.025, 1.50), EMBED_MODEL: (0.20, 0.20, 0.0)}
 
 
 def chat_models() -> list[str]:
-    """The model that runs the chat, then its backup. On a free key, Helium took about 30 seconds a call
-    (1 January 2027) and Flash-Lite under 1 second. Set CHAT_MODEL=gemini-helium to put Helium first."""
-    first = MAIN_MODEL if os.getenv("CHAT_MODEL") == MAIN_MODEL else SMALL_MODEL
-    return [first, SMALL_MODEL if first == MAIN_MODEL else MAIN_MODEL]
+    """The model that runs the chat, then its backups in order. Each model has its own limits on a free key.
+    On that key Helium took about 30 seconds a call (1 January 2027) and allows 20 calls a day, so it comes last.
+    Set CHAT_MODEL=gemini-helium to put it first."""
+    fast = [SMALL_MODEL, SPARE_MODEL]
+    return [MAIN_MODEL, *fast] if os.getenv("CHAT_MODEL") == MAIN_MODEL else [*fast, MAIN_MODEL]
 
 
 class ModelBusy(RuntimeError):
@@ -74,16 +76,16 @@ def _wait_asked(error: errors.APIError) -> float | None:
     return float(delay[1]) + 0.5 if delay else None
 
 
-async def _request(name: str, send, timeout: float):
+async def _request(name: str, send, timeout: float, patient: bool = True):
     """Sends a request. A short outage, or a per-minute limit that clears soon, gets one retry.
-    After that the caller can use another model."""
+    After that the caller can use another model. Without patience it moves on at once when a limit is reached."""
     for attempt in (1, 2):
         try:
             return await asyncio.wait_for(send(), timeout)
         except TimeoutError as error:
             raise ModelBusy(f"{name}: no answer in {timeout:g}s") from error
         except errors.APIError as error:
-            wait = 0.8 if error.code in (500, 502, 503) else _wait_asked(error) if error.code == 429 else None
+            wait = 0.8 if error.code in (500, 502, 503) else _wait_asked(error) if error.code == 429 and patient else None
             if wait is not None and wait <= LONGEST_WAIT and attempt == 1:
                 await asyncio.sleep(wait)
             elif error.code in (429, 500, 502, 503, 504):
@@ -92,10 +94,10 @@ async def _request(name: str, send, timeout: float):
                 raise
 
 
-async def generate(meter: Meter, stage: str, model: str, contents: list, config: types.GenerateContentConfig, timeout: float = 15):
+async def generate(meter: Meter, stage: str, model: str, contents: list, config: types.GenerateContentConfig, timeout: float = 15, patient: bool = True):
     started = time.perf_counter()
     models = client().aio.models
-    response = await _request(model, lambda: models.generate_content(model=model, contents=contents, config=config), timeout)
+    response = await _request(model, lambda: models.generate_content(model=model, contents=contents, config=config), timeout, patient)
     used = response.usage_metadata
     meter.calls.append(
         Call(
@@ -109,6 +111,14 @@ async def generate(meter: Meter, stage: str, model: str, contents: list, config:
         )
     )
     return response
+
+
+async def generate_small(meter: Meter, stage: str, contents: list, config: types.GenerateContentConfig, timeout: float = 15):
+    """For short jobs such as reading a resume or labelling a question."""
+    try:
+        return await generate(meter, stage, SMALL_MODEL, contents, config, timeout, patient=False)
+    except ModelBusy:
+        return await generate(meter, stage, SPARE_MODEL, contents, config, timeout)
 
 
 async def embed(meter: Meter, stage: str, texts: list[str]) -> list[list[float]]:

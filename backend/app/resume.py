@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-from .gemini import SMALL_MODEL, Meter, ModelBusy, generate
+from .gemini import Meter, ModelBusy, generate_small
 from .skills import skill_name
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -99,7 +99,7 @@ async def build_profile(meter: Meter, resume_text: str) -> Profile:
         max_output_tokens=2048,
         thinking_config=types.ThinkingConfig(thinking_level="LOW"),
     )
-    response = await generate(meter, "resume", SMALL_MODEL, [f"<document>\n{remove_contacts(resume_text)}\n</document>"], config, 25)
+    response = await generate_small(meter, "resume", [f"<document>\n{remove_contacts(resume_text)}\n</document>"], config, 25)
     try:
         profile = Profile.model_validate_json(response.text or "")
     except ValueError as error:

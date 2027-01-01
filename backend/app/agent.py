@@ -157,7 +157,7 @@ async def _use_tool(meter: Meter, turn: Turn, name: str, arguments: dict) -> tup
     return {"error": "This tool call is not valid. Answer with what you have."}, [], []
 
 
-async def _run(meter: Meter, model: str, turn: Turn, timeout: float) -> Reply:
+async def _run(meter: Meter, model: str, turn: Turn, timeout: float, patient: bool = True) -> Reply:
     contents = _start(turn)
     passages: dict[int, dict] = {}
     jobs: list[dict] = []
@@ -168,7 +168,7 @@ async def _run(meter: Meter, model: str, turn: Turn, timeout: float) -> Reply:
     used_jobs = False
 
     while True:
-        response = await generate(meter, "agent", model, contents, _config(must_use, tool_calls < MAX_TOOL_CALLS), timeout)
+        response = await generate(meter, "agent", model, contents, _config(must_use, tool_calls < MAX_TOOL_CALLS), timeout, patient)
         must_use = ""
         candidate = response.candidates[0] if response.candidates else None
         if not candidate or not candidate.content or not candidate.content.parts:
@@ -219,10 +219,11 @@ async def _run(meter: Meter, model: str, turn: Turn, timeout: float) -> Reply:
 
 
 async def answer(meter: Meter, turn: Turn) -> Reply:
-    """Starts again with the backup model if the first one is slow, busy or over its limit."""
-    first, backup = chat_models()
-    try:
-        return await _run(meter, first, turn, timeout=12)
-    except ModelBusy as busy:
-        log.warning("Switching to the backup model (%s)", busy)
-        return await _run(meter, backup, turn, timeout=35)
+    """Starts again with the next model if one is slow, busy or over its limit."""
+    first, second, last = chat_models()
+    for model, patient in ((first, False), (second, True)):
+        try:
+            return await _run(meter, model, turn, timeout=12, patient=patient)
+        except ModelBusy as busy:
+            log.warning("Switching to the next model (%s)", busy)
+    return await _run(meter, last, turn, timeout=25)

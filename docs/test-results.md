@@ -4,6 +4,8 @@
 
 Typical reply time: 5.4 seconds. Slowest: 12.9 seconds.
 
+These replies came from Gemini 3.5 Flash-Lite, the main chat model. The backup model was added afterwards and is not covered by this run.
+
 Each reply is checked by code for the facts it must contain, and for things it must not say.
 
 **What the first run taught me.** An earlier run scored 30 of 30, but reading the replies showed that the score was too generous. One reply said Alumnx does not provide hostels, which the Knowledge Base never mentions. Another promised help with writing a resume. In a separate chat, "What is fde?" got an invented full form. I added code that catches claims like these, made the test stricter, added two questions and ran it again. The results below are from that second run, and I read every reply.

@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from google.genai import types
 
-from .gemini import SMALL_MODEL, Meter, ModelBusy, generate
+from .gemini import Meter, ModelBusy, generate_small
 
 log = logging.getLogger("alumnx")
 
@@ -33,7 +33,7 @@ async def summarise_if_long(meter: Meter, memory: Memory) -> tuple[str, int] | N
         system_instruction=PROMPT, max_output_tokens=400, thinking_config=types.ThinkingConfig(thinking_level="MINIMAL")
     )
     try:
-        response = await generate(meter, "summary", SMALL_MODEL, [text], config)
+        response = await generate_small(meter, "summary", [text], config)
     except ModelBusy as busy:
         log.warning("No summary this time (%s)", busy)  # the messages stay, so the next question tries again
         return None

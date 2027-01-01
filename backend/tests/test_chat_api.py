@@ -113,10 +113,10 @@ async def test_limits_and_busy_models_get_a_clear_message(saved, monkeypatch):
 
 @pytest.mark.parametrize("count, covers", [(15, None), (16, 6), (20, 10)])
 async def test_long_chats_keep_the_last_ten_messages_and_summarise_the_rest(monkeypatch, count, covers):
-    async def generate(_meter, stage, _model, contents, _config):
+    async def generate(_meter, stage, contents, _config):
         assert stage == "summary" and "Old notes" in contents[0] and f"message {covers}\n" not in contents[0]
         return SimpleNamespace(text=" New notes ")
-    monkeypatch.setattr(memory, "generate", generate)
+    monkeypatch.setattr(memory, "generate_small", generate)
     messages = [{"id": n, "role": "user", "content": f"message {n}"} for n in range(1, count + 1)]
     result = await summarise_if_long(Meter(), Memory("Old notes", messages))
     assert result == (("New notes", covers) if covers else None)
@@ -124,7 +124,7 @@ async def test_long_chats_keep_the_last_ten_messages_and_summarise_the_rest(monk
 
 async def test_a_failed_summary_never_blocks_the_reply(monkeypatch):
     async def busy(*_): raise ModelBusy("x")
-    monkeypatch.setattr(memory, "generate", busy)
+    monkeypatch.setattr(memory, "generate_small", busy)
     messages = [{"id": n, "role": "user", "content": "hi"} for n in range(20)]
     assert await summarise_if_long(Meter(), Memory("", messages)) is None
 

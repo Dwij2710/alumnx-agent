@@ -51,7 +51,14 @@ def sign_in(request: Request, response: Response, password: str) -> bool:
     return True
 
 
+def dashboard_is_open() -> bool:
+    """Without a DASHBOARD_PASSWORD, anyone can see the dashboard. Alumnx asked for this during the Talent Hunt."""
+    return not get_settings().dashboard_password.get_secret_value()
+
+
 def is_admin(request: Request) -> bool:
+    if dashboard_is_open():
+        return True
     try:
         return _admin_signer().loads(request.cookies.get(ADMIN_COOKIE, ""), max_age=ADMIN_HOURS * 3600) == "ok"
     except BadSignature:

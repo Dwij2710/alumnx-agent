@@ -6,8 +6,8 @@ export type Slot = { slot: string; input: number; output: number; cost: number }
 export type Stage = { stage: string; model: string; calls: number; input: number; cached: number; output: number; thinking: number; cost: number }
 export type ChatRow = { id: string; title: string; updated_at: string; questions: number; input: number; output: number; cost: number; rating: Rating | null; source: Source | null }
 export type Gap = { id: number; conversation_id: string; question: string; answered: 'no' | 'partly'; created_at: string }
-export type Summary = { step: 'hour' | 'day'; totals: Totals; before: Totals | null; types: { type: string | null; count: number }[]; ratings: { source: Source; rating: Rating; count: number }[]; timeline: Slot[]; stages: Stage[]; gaps: Gap[]; chats: ChatRow[] }
-export type DetailMessage = { id: number; role: 'user' | 'assistant'; text: string; type: string | null; answered: string | null; created_at: string; jobs: number; file: string | null; human: Rating | null; ai: Rating | null }
+export type Summary = { open: boolean; step: 'hour' | 'day'; totals: Totals; before: Totals | null; types: { type: string | null; count: number }[]; ratings: { source: Source; rating: Rating; count: number }[]; timeline: Slot[]; stages: Stage[]; gaps: Gap[]; chats: ChatRow[] }
+export type DetailMessage = { id: number; role: 'user' | 'assistant'; text: string; type: string | null; answered: string | null; created_at: string; jobs: number; file: boolean; human: Rating | null; ai: Rating | null }
 export type Detail = { title: string; created_at: string; summary: string; messages: DetailMessage[]; calls: (Stage & { question_id: number | null; ms: number })[] }
 
 export const PERIODS = [{ days: 1, name: 'Today' }, { days: 7, name: 'Last 7 days' }, { days: 30, name: 'Last 30 days' }, { days: 0, name: 'All time' }] as const

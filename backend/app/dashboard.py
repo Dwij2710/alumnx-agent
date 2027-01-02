@@ -1,9 +1,11 @@
 """Numbers for the analytics dashboard. Each reply counts once: by the user's own rating if there is one, otherwise by the AI's."""
+import re
 import uuid
 from datetime import datetime, timedelta
 
 from .agent import INDIA
 from .db import get_pool
+from .resume import remove_contacts
 
 _RATED = """select m.id, m.conversation_id, m.created_at, coalesce(h.rating, a.rating) as rating,
                    case when h.rating is not null then 'human' when a.rating is not null then 'ai' end as source
@@ -11,6 +13,21 @@ _RATED = """select m.id, m.conversation_id, m.created_at, coalesce(h.rating, a.r
             left join feedback h on h.message_id = m.id and h.source = 'human'
             left join feedback a on a.message_id = m.id and a.source = 'ai'
             where m.role = 'assistant'"""
+
+
+# Alumnx's own contact details are public, so they stay readable.
+_ALUMNX = {"support@alumnx.com": "\x01", "+91 99490 14298": "\x02"}
+
+
+def _private(text: str) -> str:
+    """Hides emails, phone numbers and personal links that a visitor typed, because the dashboard can be open to anyone."""
+    for known, mark in _ALUMNX.items():
+        text = text.replace(known, mark)
+    text = re.sub(r"https?://(?:www\.)?alumnx\.com\S*", lambda m: m[0].replace("https://", "\x03"), text)
+    text = remove_contacts(text).replace("\x03", "https://")
+    for known, mark in _ALUMNX.items():
+        text = text.replace(mark, known)
+    return text
 
 
 def period(days: int) -> tuple[datetime, datetime | None]:
@@ -77,7 +94,7 @@ async def summary(days: int) -> dict:
         "ratings": [dict(r) for r in ratings],
         "timeline": [{**r, "slot": r["slot"].isoformat()} for r in timeline],
         "stages": [dict(r) for r in stages],
-        "gaps": [dict(r) for r in gaps],
+        "gaps": [{**r, "question": _private(r["question"])} for r in gaps],
         "chats": await _chats(start),
     }
 
@@ -96,7 +113,7 @@ async def _chats(start: datetime) -> list[dict]:
             where c.updated_at >= $1 order by c.updated_at desc limit 50""",
         start,
     )
-    return [dict(r) for r in rows]
+    return [{**r, "title": _private(r["title"])} for r in rows]
 
 
 async def chat_detail(chat_id: uuid.UUID) -> dict | None:
@@ -106,7 +123,7 @@ async def chat_detail(chat_id: uuid.UUID) -> dict | None:
         return None
     messages = await pool.fetch(
         """select m.id, m.role, m.content as text, m.question_type as type, m.answered, m.created_at, jsonb_array_length(m.jobs) as jobs,
-                  m.attachment ->> 'name' as file, h.rating as human, a.rating as ai
+                  m.attachment is not null as file, h.rating as human, a.rating as ai
            from messages m left join feedback h on h.message_id = m.id and h.source = 'human'
            left join feedback a on a.message_id = m.id and a.source = 'ai' where m.conversation_id = $1 order by m.id""",
         chat_id,
@@ -117,4 +134,7 @@ async def chat_detail(chat_id: uuid.UUID) -> dict | None:
            from llm_calls where conversation_id = $1 group by 1, 2, 3 order by min(id)""",
         chat_id,
     )
-    return {**chat, "messages": [dict(r) for r in messages], "calls": [dict(r) for r in calls]}
+    return {
+        **chat, "title": _private(chat["title"]), "summary": _private(chat["summary"]),
+        "messages": [{**r, "text": _private(r["text"])} for r in messages], "calls": [dict(r) for r in calls],
+    }

@@ -152,10 +152,25 @@ async def test_dashboard_needs_the_password(saved, monkeypatch):
         assert (await boss.post("/api/admin/login", json={"password": "wrong"})).status_code == 401
         login = await boss.post("/api/admin/login", json={"password": "open sesame"})
         assert login.status_code == 204 and all(part in login.headers["set-cookie"].lower() for part in ("httponly", "samesite=strict", "path=/api/admin"))
-        assert (await boss.get("/api/admin/summary?days=30")).json() == {"days": 30}
+        assert (await boss.get("/api/admin/summary?days=30")).json() == {"days": 30, "open": False}
         assert (await boss.get("/api/admin/summary?days=999")).status_code == 422
         monkeypatch.setenv("DASHBOARD_PASSWORD", "changed")
         get_settings.cache_clear()
         assert (await boss.get("/api/admin/summary")).status_code == 401
         saved["limited"] = True
         assert (await boss.post("/api/admin/login", json={"password": "changed"})).status_code == 429
+
+
+async def test_dashboard_opens_directly_when_no_password_is_set(saved, monkeypatch):
+    async def numbers(days): return {"days": days}
+    monkeypatch.setattr(main.dashboard, "summary", numbers)
+    monkeypatch.setenv("DASHBOARD_PASSWORD", "")
+    get_settings.cache_clear()
+    async with browser() as anyone:
+        assert (await anyone.get("/api/admin/summary")).json() == {"days": 7, "open": True}
+
+
+def test_the_dashboard_hides_personal_details_but_keeps_alumnx_contacts():
+    shown = main.dashboard._private("I'm at asha@example.com or 90000 12345, see linkedin.com/in/asha. Write to support@alumnx.com or +91 99490 14298, or https://alumnx.com/jobs/7896e8d9")
+    assert not any(private in shown for private in ("asha@", "90000", "linkedin.com"))
+    assert all(public in shown for public in ("support@alumnx.com", "+91 99490 14298", "https://alumnx.com/jobs/7896e8d9"))

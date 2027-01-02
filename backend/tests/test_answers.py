@@ -4,7 +4,7 @@ from google.genai import errors
 from app import agent, gemini
 from app.agent import Reply, Turn, split_sources
 from app.facts import invented_claims, remove_unsupported, unsupported
-from app.gemini import MAIN_MODEL, SMALL_MODEL, SPARE_MODEL, Call, Meter, ModelBusy, _request
+from app.gemini import BACKUP_MODEL, MODEL, Call, Meter, ModelBusy, _request
 from app.knowledge import load_passages
 from app.labels import Label, settle
 
@@ -62,8 +62,8 @@ def test_sources_line_is_hidden_from_the_user():
 
 
 def test_cost_counts_thinking_and_cached_tokens():
-    call = Call("agent", MAIN_MODEL, input_tokens=1_000_000, cached_tokens=400_000, output_tokens=100_000, thinking_tokens=100_000, latency_ms=1)
-    assert call.cost_usd == pytest.approx(0.6 * 1.50 + 0.4 * 0.075 + 0.2 * 7.50)
+    call = Call("agent", MODEL, input_tokens=1_000_000, cached_tokens=400_000, output_tokens=100_000, thinking_tokens=100_000, latency_ms=1)
+    assert call.cost_usd == pytest.approx(0.6 * 0.25 + 0.4 * 0.025 + 0.2 * 1.50)
 
 
 def limit(seconds):
@@ -84,7 +84,7 @@ async def test_a_short_outage_is_retried(monkeypatch, failures, sent):
     assert await _request("m", send, 5) == "ok" and len(attempts) == sent
 
 
-@pytest.mark.parametrize("error, sent", [(errors.APIError(429, {}), 1), (limit(54128), 1), (limit(9), 2), (errors.APIError(503, {}), 2)])
+@pytest.mark.parametrize("error, sent", [(errors.APIError(429, {}), 1), (limit(54128), 1), (limit(9), 2), (errors.APIError(503, {}), 2), (errors.APIError(404, {}), 1)])
 async def test_a_busy_model_lets_the_backup_take_over(monkeypatch, error, sent):
     attempts = []
     monkeypatch.setattr("app.gemini.asyncio.sleep", _no_wait)
@@ -137,19 +137,22 @@ def test_an_invented_name_is_removed_even_in_bold():
     assert remove_unsupported(text, invented_claims(text, KB, True)) == "The fee is ₹20,060."
 
 
-async def test_the_chat_moves_through_all_three_models(monkeypatch):
+async def test_the_chat_uses_the_backup_then_waits_for_the_first_model(monkeypatch):
     used = []
 
-    async def run(_meter, model, _turn, **_):
-        used.append(model)
+    async def run(_meter, model, _turn, patient=True, **_):
+        used.append((model, patient))
         if len(used) < 3:
-            raise ModelBusy("over its daily limit")
+            raise ModelBusy("over its limit")
         return Reply("ok")
 
     monkeypatch.setattr(agent, "_run", run)
-    assert (await agent.answer(Meter(), Turn("Hi"))).text == "ok" and used == [SMALL_MODEL, SPARE_MODEL, MAIN_MODEL]
-    monkeypatch.setenv("CHAT_MODEL", MAIN_MODEL)
-    assert gemini.chat_models()[0] == MAIN_MODEL
+    assert (await agent.answer(Meter(), Turn("Hi"))).text == "ok"
+    assert used == [(MODEL, False), (BACKUP_MODEL, False), (MODEL, True)]
+
+
+def test_the_model_is_the_one_alumnx_asked_for():
+    assert MODEL == "gemini-3.1-flash-lite"
 
 
 async def test_short_jobs_have_a_spare_model_too(monkeypatch):
@@ -157,12 +160,12 @@ async def test_short_jobs_have_a_spare_model_too(monkeypatch):
 
     async def generate(_meter, _stage, model, *_, **__):
         used.append(model)
-        if model == SMALL_MODEL:
+        if model == MODEL:
             raise ModelBusy("over its daily limit")
         return "ok"
 
     monkeypatch.setattr(gemini, "generate", generate)
-    assert await gemini.generate_small(Meter(), "resume", [], None) == "ok" and used == [SMALL_MODEL, SPARE_MODEL]
+    assert await gemini.generate_small(Meter(), "resume", [], None) == "ok" and used == [MODEL, BACKUP_MODEL]
 
 
 async def test_with_a_spare_model_ready_there_is_no_waiting(monkeypatch):
@@ -175,3 +178,21 @@ async def test_with_a_spare_model_ready_there_is_no_waiting(monkeypatch):
     with pytest.raises(ModelBusy):
         await _request("m", send, 5, patient=False)
     assert len(attempts) == 1
+
+
+@pytest.mark.parametrize("reply, searches", [
+    ("Which Alumnx program are you asking about?", True),
+    ("If you let me know which plan you mean, I can check.", True),
+    ("Hi! What would you like to know?", False),
+    ("I can't help with cricket here.", False),
+])
+def test_asking_which_program_triggers_a_search(reply, searches):
+    assert bool(agent._ASKS_WHICH.search(reply) or agent._SPEAKS_FOR_ALUMNX.search(reply)) is searches
+
+
+@pytest.mark.parametrize("message, small_talk", [
+    ("Hi", True), ("hii!", True), ("Hello there", True), ("Thanks a lot!", True), ("Good evening sir", True), ("Namaste!", True),
+    ("Hi, what is the fee?", False), ("What is the fee?", False), ("Namaste! Accelerator ki fees kitni hai?", False), ("history of Alumnx", False),
+])
+def test_a_greeting_is_not_treated_as_a_question(message, small_talk):
+    assert bool(agent._SMALL_TALK.match(message)) is small_talk

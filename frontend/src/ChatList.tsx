@@ -43,7 +43,7 @@ export function ChatList({ alone, resume, onForgetResume, chats, failed, openId,
         ))}
       </ul>
       {resume && <SavedResume name={resume} onForget={onForgetResume} />}
-      <p className="note foot">Only this browser can open your chats. The Alumnx team may review them to improve the answers.</p>
+      <p className="note foot">This is a demo. Your questions and the replies appear on a public dashboard, so please don't share personal details.</p>
     </Box>
   )
 }

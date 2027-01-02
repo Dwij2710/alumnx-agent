@@ -57,6 +57,7 @@ button:disabled { cursor: default; }
 .bubble li + li { margin-top: 3px; }
 .bubble a { color: var(--link); }
 .plain { white-space: pre-wrap; }
+.bubble .small { color: var(--soft); font-size: 13px; }
 .bubble .sources { display: flex; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid #e9edef; color: var(--soft); font-size: 12.5px; line-height: 1.35; }
 .sources svg { flex: none; margin-top: 2px; }
 .meta { float: right; display: flex; align-items: center; gap: 4px; margin: 5px 0 -3px 14px; color: var(--soft); font-size: 11.5px; line-height: 1; }

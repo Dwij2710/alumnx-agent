@@ -1,6 +1,5 @@
 """Every Gemini call goes through here, so tokens and cost are always recorded."""
 import asyncio
-import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -11,23 +10,14 @@ from google.genai import errors, types
 
 from .config import get_settings
 
-MAIN_MODEL = "gemini-helium"
-SMALL_MODEL = "gemini-3.5-flash-lite"
-SPARE_MODEL = "gemini-3.1-flash-lite"  # almost as good, used when the small model is over its limit
+MODEL = "gemini-3.1-flash-lite"  # runs everything: the chat, resume reading, labels and summaries
+BACKUP_MODEL = "gemini-3.5-flash-lite"  # only if the first one is down or over its limit
 EMBED_MODEL = "gemini-embedding-2"
 EMBED_SIZE = 768
 
 # US dollars per 1 million tokens: input, cached input, output (thinking is billed as output).
 # Source: ai.google.dev/gemini-api/docs/pricing, 1 January 2027.
-PRICES = {MAIN_MODEL: (1.50, 0.075, 7.50), SMALL_MODEL: (0.30, 0.03, 2.50), SPARE_MODEL: (0.25, 0.025, 1.50), EMBED_MODEL: (0.20, 0.20, 0.0)}
-
-
-def chat_models() -> list[str]:
-    """The model that runs the chat, then its backups in order. Each model has its own limits on a free key.
-    On that key Helium took about 30 seconds a call (1 January 2027) and allows 20 calls a day, so it comes last.
-    Set CHAT_MODEL=gemini-helium to put it first."""
-    fast = [SMALL_MODEL, SPARE_MODEL]
-    return [MAIN_MODEL, *fast] if os.getenv("CHAT_MODEL") == MAIN_MODEL else [*fast, MAIN_MODEL]
+PRICES = {MODEL: (0.25, 0.025, 1.50), BACKUP_MODEL: (0.30, 0.03, 2.50), EMBED_MODEL: (0.20, 0.20, 0.0)}
 
 
 class ModelBusy(RuntimeError):
@@ -88,7 +78,7 @@ async def _request(name: str, send, timeout: float, patient: bool = True):
             wait = 0.8 if error.code in (500, 502, 503) else _wait_asked(error) if error.code == 429 and patient else None
             if wait is not None and wait <= LONGEST_WAIT and attempt == 1:
                 await asyncio.sleep(wait)
-            elif error.code in (429, 500, 502, 503, 504):
+            elif error.code in (403, 404, 429, 500, 502, 503, 504):  # 403 and 404: this key does not include the model
                 raise ModelBusy(f"{name}: {error.code}") from error
             else:
                 raise
@@ -116,9 +106,9 @@ async def generate(meter: Meter, stage: str, model: str, contents: list, config:
 async def generate_small(meter: Meter, stage: str, contents: list, config: types.GenerateContentConfig, timeout: float = 15):
     """For short jobs such as reading a resume or labelling a question."""
     try:
-        return await generate(meter, stage, SMALL_MODEL, contents, config, timeout, patient=False)
+        return await generate(meter, stage, MODEL, contents, config, timeout, patient=False)
     except ModelBusy:
-        return await generate(meter, stage, SPARE_MODEL, contents, config, timeout)
+        return await generate(meter, stage, BACKUP_MODEL, contents, config, timeout)
 
 
 async def embed(meter: Meter, stage: str, texts: list[str]) -> list[list[float]]:

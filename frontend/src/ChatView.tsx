@@ -100,7 +100,7 @@ export function ChatView({ thread, waiting, saved, onBack, onSend, onUpload, onR
             {!messages.length && (
               <>
                 <p className="day">Today</p>
-                <div className="bubble theirs"><p>Hi! I'm the Alumnx AI Labs assistant. Ask me about our programs, fees, dates or a career in AI. You can also attach your resume and I'll find jobs that fit you.</p></div>
+                <div className="bubble theirs"><p>Hi! I'm the Alumnx AI Labs assistant. Ask me about our programs, fees, dates or a career in AI. You can also attach your resume and I'll find jobs that fit you.</p><p className="small">This is a demo. Questions and replies appear on a public dashboard, so please don't share personal details.</p></div>
                 <div className="suggestions">{SUGGESTIONS.map((question) => <button key={question} type="button" onClick={() => onSend(question)}>{question}</button>)}<button type="button" className="main" onClick={() => pickFile()}><AttachIcon />Find jobs for my resume</button></div>
               </>
             )}

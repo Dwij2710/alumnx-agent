@@ -156,7 +156,7 @@ function Conversation({ id, onSignedOut }: { id: string; onSignedOut: () => void
                   {m.type && <span className="tag">{TYPES[m.type] ?? m.type}</span>}
                   {(m.answered === 'no' || m.answered === 'partly') && <span className={`tag ${m.answered}`}>{m.answered === 'no' ? 'Not answered' : 'Partly answered'}</span>}
                 </header>
-                {m.file && <p className="soft">Attached {m.file}</p>}
+                {m.file && <p className="soft">Attached a resume</p>}
                 <p className="text">{m.text}</p>
                 {m.jobs > 0 && <p className="soft">Showed {m.jobs} job {m.jobs === 1 ? 'card' : 'cards'}</p>}
                 {(m.human || m.ai) && <p className="ratings">{m.human && <Feeling rating={m.human} source="human" />}{m.ai && <Feeling rating={m.ai} source="ai" />}</p>}
@@ -215,7 +215,7 @@ export default function Dashboard() {
         <img src="/favicon.svg" alt="" width="40" height="40" />
         <div><h1>Analytics dashboard</h1><p>Alumnx AI Labs Assistant</p></div>
         <a href="/">Open the chat</a>
-        <button type="button" onClick={() => void signOut().finally(() => { setData(null); setSignedOut(true) })}>Sign out</button>
+        {data && !data.open && <button type="button" onClick={() => void signOut().finally(() => { setData(null); setSignedOut(true) })}>Sign out</button>}
       </header>
       <main>
         {chat ? <Conversation key={chat} id={chat} onSignedOut={leave} /> : (

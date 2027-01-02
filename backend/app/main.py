@@ -18,7 +18,7 @@ from .gemini import Meter, ModelBusy
 from .labels import Rating, label_turn, unlabelled
 from .memory import Memory, summarise_if_long
 from .resume import MAX_BYTES, ResumeProblem, read_resume
-from .session import ADMIN_COOKIE, current_user, is_admin, sign_in, visitor_key
+from .session import ADMIN_COOKIE, current_user, dashboard_is_open, is_admin, sign_in, visitor_key
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("alumnx")
@@ -188,7 +188,7 @@ async def admin_only(request: Request) -> None:
 
 @app.get("/api/admin/summary", dependencies=[Depends(admin_only)])
 async def admin_summary(days: Literal["0", "1", "7", "30"] = "7") -> dict:
-    return await dashboard.summary(int(days))
+    return {**await dashboard.summary(int(days)), "open": dashboard_is_open()}
 
 
 @app.get("/api/admin/chats/{chat_id}", dependencies=[Depends(admin_only)])
@@ -196,6 +196,8 @@ async def admin_chat(chat_id: uuid.UUID) -> dict:
     detail = await dashboard.chat_detail(chat_id)
     if not detail:
         raise HTTPException(404, NOT_FOUND)
+    if dashboard_is_open():
+        detail["summary"] = ""  # the agent's notes can hold a visitor's name
     return detail
 
 
